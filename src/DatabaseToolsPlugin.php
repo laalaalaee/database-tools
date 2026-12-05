@@ -21,9 +21,11 @@ use Filament\Panel;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Schema;
+use Laalaalaee\DatabaseTools\Exceptions\DatabaseToolsException;
 use Laalaalaee\DatabaseTools\Models\DatabaseBackup;
 use Laalaalaee\DatabaseTools\Services\DatabaseBackupService;
 use Laalaalaee\DatabaseTools\Services\DatabaseSizeService;
+use Throwable;
 
 class DatabaseToolsPlugin implements Plugin
 {
@@ -57,18 +59,14 @@ class DatabaseToolsPlugin implements Plugin
                 ->recordActions([
                     ActionGroup::make([
                         Action::make('database_backup')
+                            // Pelican turns actions into icon buttons when "button style" is on; keep these as menu items.
+                            ->grouped()
                             ->label('Create Backup')
                             ->icon(TablerIcon::DatabaseExport)
                             ->color('primary')
                             ->authorize(fn (Database $database) => user()?->can(SubuserPermission::DatabaseRead, $database->server))
                             ->action(function (Database $database, DatabaseBackupService $service) {
-                                if (!self::databaseBackupsTableExists()) {
-                                    Notification::make()
-                                        ->title('Database Tools not installed')
-                                        ->body('Run: php artisan migrate --path=plugins/database-tools/database/migrations')
-                                        ->danger()
-                                        ->send();
-
+                                if (self::notInstalled()) {
                                     return;
                                 }
 
@@ -79,17 +77,12 @@ class DatabaseToolsPlugin implements Plugin
                                         ->title('Backup created')
                                         ->success()
                                         ->send();
-                                } catch (Exception $exception) {
-                                    Notification::make()
-                                        ->title('Backup failed')
-                                        ->body($exception->getMessage())
-                                        ->danger()
-                                        ->send();
-
-                                    report($exception);
+                                } catch (Throwable $exception) {
+                                    self::notifyFailure('Backup failed', $exception);
                                 }
                             }),
                         Action::make('database_backup_download')
+                            ->grouped()
                             ->label('Download Backup')
                             ->icon(TablerIcon::Download)
                             ->color('primary')
@@ -101,13 +94,7 @@ class DatabaseToolsPlugin implements Plugin
                                     ->required(),
                             ])
                             ->action(function (array $data, Database $database, DatabaseBackupService $service) {
-                                if (!self::databaseBackupsTableExists()) {
-                                    Notification::make()
-                                        ->title('Database Tools not installed')
-                                        ->body('Run: php artisan migrate --path=plugins/database-tools/database/migrations')
-                                        ->danger()
-                                        ->send();
-
+                                if (self::notInstalled()) {
                                     return;
                                 }
 
@@ -117,10 +104,12 @@ class DatabaseToolsPlugin implements Plugin
                             })
                             ->visible(fn (Database $database) => self::hasCompletedBackups($database)),
                         Action::make('database_backup_restore')
+                            ->grouped()
                             ->label('Restore Backup')
                             ->icon(TablerIcon::DatabaseImport)
                             ->color('warning')
                             ->requiresConfirmation()
+                            ->modalDescription('The current data in this database is replaced with the backup you pick.')
                             ->authorize(fn (Database $database) => user()?->can(SubuserPermission::DatabaseUpdate, $database->server))
                             ->schema([
                                 Select::make('backup_id')
@@ -129,13 +118,7 @@ class DatabaseToolsPlugin implements Plugin
                                     ->required(),
                             ])
                             ->action(function (array $data, Database $database, DatabaseBackupService $service) {
-                                if (!self::databaseBackupsTableExists()) {
-                                    Notification::make()
-                                        ->title('Database Tools not installed')
-                                        ->body('Run: php artisan migrate --path=plugins/database-tools/database/migrations')
-                                        ->danger()
-                                        ->send();
-
+                                if (self::notInstalled()) {
                                     return;
                                 }
 
@@ -148,18 +131,13 @@ class DatabaseToolsPlugin implements Plugin
                                         ->title('Database restored')
                                         ->success()
                                         ->send();
-                                } catch (Exception $exception) {
-                                    Notification::make()
-                                        ->title('Restore failed')
-                                        ->body($exception->getMessage())
-                                        ->danger()
-                                        ->send();
-
-                                    report($exception);
+                                } catch (Throwable $exception) {
+                                    self::notifyFailure('Restore failed', $exception);
                                 }
                             })
                             ->visible(fn (Database $database) => self::hasCompletedBackups($database)),
                         Action::make('database_backup_delete')
+                            ->grouped()
                             ->label('Delete Backup')
                             ->icon(TablerIcon::Trash)
                             ->color('danger')
@@ -172,13 +150,7 @@ class DatabaseToolsPlugin implements Plugin
                                     ->required(),
                             ])
                             ->action(function (array $data, Database $database, DatabaseBackupService $service) {
-                                if (!self::databaseBackupsTableExists()) {
-                                    Notification::make()
-                                        ->title('Database Tools not installed')
-                                        ->body('Run: php artisan migrate --path=plugins/database-tools/database/migrations')
-                                        ->danger()
-                                        ->send();
-
+                                if (self::notInstalled()) {
                                     return;
                                 }
 
@@ -266,6 +238,38 @@ class DatabaseToolsPlugin implements Plugin
             ->where('database_id', $database->id)
             ->where('status', 'completed')
             ->exists();
+    }
+
+    private static function notInstalled(): bool
+    {
+        if (self::databaseBackupsTableExists()) {
+            return false;
+        }
+
+        Notification::make()
+            ->title('Database backups are not set up yet')
+            ->body('Please contact a panel admin.')
+            ->danger()
+            ->send();
+
+        return true;
+    }
+
+    /** Show a safe message: raw client errors contain the database host's admin user and address. */
+    private static function notifyFailure(string $title, Throwable $exception): void
+    {
+        if ($exception instanceof DatabaseToolsException) {
+            $body = $exception->getMessage();
+        } else {
+            $body = 'Something went wrong. A panel admin can find the details in the panel log.';
+            report($exception);
+        }
+
+        Notification::make()
+            ->title($title)
+            ->body($body)
+            ->danger()
+            ->send();
     }
 
     private static ?bool $databaseBackupsTableExistsCache = null;
