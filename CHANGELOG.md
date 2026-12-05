@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1 (2026-12-05)
+
+### Security
+- The temporary folder used during backups and restores is now private to the panel user (mode 0700), so other system users can't read a dump while it is being made.
+
+### Changed
+- The temporary database login file is written with Laravel's file helper instead of direct PHP file calls, as required by the plugin review on pelican.dev. It is still private (mode 0600).
+
 ## 1.2.0 (2026-12-05)
 
 ### Added

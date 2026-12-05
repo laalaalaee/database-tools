@@ -6,6 +6,7 @@ use App\Models\Database;
 use App\Models\DatabaseHost;
 use App\Models\User;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -25,7 +26,7 @@ class DatabaseBackupService
     {
         $binary = $this->binary('mysqldump_binary', ['mariadb-dump', 'mysqldump']);
 
-        $tempDirectory = (new TemporaryDirectory())->create();
+        $tempDirectory = (new TemporaryDirectory())->permission(0700)->create();
         $timestamp = now()->format('Ymd_His');
         $name = sprintf('%s-%s', $database->database, $timestamp);
         $fileName = Str::slug($name . '-' . Str::random(6)) . '.sql';
@@ -110,7 +111,7 @@ class DatabaseBackupService
         $binary = $this->binary('mysql_binary', ['mariadb', 'mysql']);
         $database = $backup->database;
 
-        $tempDirectory = (new TemporaryDirectory())->create();
+        $tempDirectory = (new TemporaryDirectory())->permission(0700)->create();
         $restorePath = $tempDirectory->path($backup->file_name);
 
         try {
@@ -242,12 +243,9 @@ class DatabaseBackupService
         ]);
 
         $path = $directory->path('client.cnf');
-        touch($path);
-        chmod($path, 0600);
 
-        if (file_put_contents($path, $contents) === false) {
-            throw new RuntimeException('Could not write the temporary database login file.');
-        }
+        // Written with mode 0600 from the start: only the panel user can read the password.
+        File::replace($path, $contents, 0600);
 
         return $path;
     }
