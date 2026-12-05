@@ -46,7 +46,7 @@ https://github.com/laalaalaee/database-tools/releases/latest/download/database-t
 
 That's it. Every server's Databases page now shows a **Size** column and a **⋮** menu next to each database.
 
-> **Updating from 1.1.x?** Click **Update** on the plugin in **Admin → Plugins**. Existing backups are kept.
+> **Updating from 1.1.x?** Click **Update** on the plugin in **Admin → Plugins**. Existing backups are kept. Don't uninstall and import the new zip instead: uninstalling removes the backup list (the files stay on disk).
 
 ---
 

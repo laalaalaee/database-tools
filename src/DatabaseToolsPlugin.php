@@ -134,7 +134,7 @@ class DatabaseToolsPlugin implements Plugin
 
                                 Notification::make()
                                     ->title('Automatic backups on')
-                                    ->body(DatabaseBackupSchedule::LABELS[$frequency] . '. The first one runs within a few minutes.')
+                                    ->body(DatabaseBackupSchedule::LABELS[$frequency] . '. The first one runs within 5 minutes.')
                                     ->success()
                                     ->send();
                             })
@@ -329,7 +329,7 @@ class DatabaseToolsPlugin implements Plugin
             $parts[] = match (true) {
                 $schedule->next_run_at->isFuture() => 'Next: ' . $format($schedule->next_run_at),
                 $schedule->next_run_at->lt(now()->subMinutes(15)) => 'Next: waiting. The panel\'s task scheduler may not be running.',
-                default => 'Next: within a few minutes',
+                default => 'Next: within 5 minutes',
             };
         }
 
