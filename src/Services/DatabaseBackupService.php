@@ -21,7 +21,7 @@ class DatabaseBackupService
     /** Where client tools usually live, for PHP-FPM setups that run without a PATH. */
     private const EXTRA_BIN_DIRS = ['/usr/local/bin', '/usr/bin', '/bin', '/usr/local/mysql/bin'];
 
-    public function createBackup(Database $database, ?User $user = null): DatabaseBackup
+    public function createBackup(Database $database, ?User $user = null, bool $automatic = false): DatabaseBackup
     {
         $binary = $this->binary('mysqldump_binary', ['mariadb-dump', 'mysqldump']);
 
@@ -37,6 +37,7 @@ class DatabaseBackupService
             'database_id' => $database->id,
             'server_id' => $database->server_id,
             'created_by' => $user?->id,
+            'automatic' => $automatic,
             'name' => $name,
             'file_name' => $fileName,
             'disk' => $disk,
@@ -88,7 +89,7 @@ class DatabaseBackupService
                 'error' => null,
             ]);
 
-            $this->pruneOldBackups($database);
+            $this->pruneOldBackups($database, $automatic);
 
             return $backup;
         } catch (Throwable $exception) {
@@ -258,15 +259,17 @@ class DatabaseBackupService
         return sprintf('%s/server-%d/%s/%s', $base, $database->server_id, $database->database, $fileName);
     }
 
-    private function pruneOldBackups(Database $database): void
+    /** Manual and automatic backups have their own limit, so automatic ones never push out a manual one. */
+    private function pruneOldBackups(Database $database, bool $automatic): void
     {
-        $limit = (int) config('database-tools.retention', 0);
+        $limit = (int) config($automatic ? 'database-tools.auto_keep' : 'database-tools.retention', 0);
         if ($limit <= 0) {
             return;
         }
 
         $backups = DatabaseBackup::query()
             ->where('database_id', $database->id)
+            ->where('automatic', $automatic)
             ->orderByDesc('created_at')
             ->skip($limit)
             ->take(PHP_INT_MAX)

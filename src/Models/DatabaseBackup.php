@@ -14,6 +14,7 @@ class DatabaseBackup extends Model
         'database_id',
         'server_id',
         'created_by',
+        'automatic',
         'name',
         'file_name',
         'disk',
@@ -28,6 +29,7 @@ class DatabaseBackup extends Model
     {
         return [
             'bytes' => 'int',
+            'automatic' => 'bool',
         ];
     }
 
@@ -51,6 +53,6 @@ class DatabaseBackup extends Model
         $size = $this->bytes ? convert_bytes_to_readable($this->bytes) : '0 B';
         $time = $this->created_at ? $this->created_at->format('Y-m-d H:i') : 'Unknown Time';
 
-        return sprintf('%s (%s) - %s', $this->name, $size, $time);
+        return sprintf('%s%s (%s) - %s', $this->automatic ? 'Auto: ' : '', $this->name, $size, $time);
     }
 }

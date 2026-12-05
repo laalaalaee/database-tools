@@ -2,6 +2,10 @@
 
 ## 1.2.0 (2026-12-05)
 
+### Added
+- Automatic backups: every 6 hours, every day or every week, per database, from the new **Automatic Backups** menu item (needs `database.update`). The newest 7 are kept (`DATABASE_TOOLS_AUTO_KEEP`), and `DATABASE_TOOLS_AUTO_BACKUPS=false` turns the feature off panel-wide.
+- Backup lists mark automatic backups with "Auto:".
+
 ### Security
 - Raw database errors are no longer shown on the page. They could show the database host's admin user and internal address to anyone with server access. The page now shows a short message, and the full error goes to the panel log.
 - The database host password is passed in a private temporary file (mode 0600) instead of an environment variable.
@@ -15,6 +19,7 @@
 - Finds `mariadb-dump` and `mariadb` automatically and falls back to `mysqldump` and `mysql`. This avoids MariaDB's "deprecated program name" warning.
 - When the client tools are missing, the page shows a clear "not available" message instead of a failed backup.
 - Restore asks for confirmation with a note that the current data is replaced.
+- `DATABASE_TOOLS_RETENTION` now counts manual backups only, so automatic backups never push them out.
 - Update URL moved to `pelican.dev`.
 - New README and this changelog. Tested on Pelican Panel 1.0.0-rc.4.
 

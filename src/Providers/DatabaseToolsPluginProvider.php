@@ -2,8 +2,10 @@
 
 namespace Laalaalaee\DatabaseTools\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Laalaalaee\DatabaseTools\Console\Commands\RunAutomaticBackupsCommand;
 use Laalaalaee\DatabaseTools\Http\Controllers\DatabaseBackupDownloadController;
 
 class DatabaseToolsPluginProvider extends ServiceProvider
@@ -15,6 +17,14 @@ class DatabaseToolsPluginProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Pelican already runs Laravel's scheduler every minute (cron on normal installs, built in for Docker).
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+            $schedule->command(RunAutomaticBackupsCommand::class)
+                ->everyFiveMinutes()
+                ->withoutOverlapping(120)
+                ->runInBackground();
+        });
+
         Route::middleware(['web', 'auth.session'])
             ->prefix('server/{server:uuid_short}')
             ->name('database-tools.')
@@ -32,6 +42,10 @@ class DatabaseToolsPluginProvider extends ServiceProvider
 
                 if (\Illuminate\Support\Facades\Schema::hasTable('database_backups')) {
                     \Laalaalaee\DatabaseTools\Models\DatabaseBackup::query()->where('database_id', $database->id)->delete();
+                }
+
+                if (\Illuminate\Support\Facades\Schema::hasTable('database_backup_schedules')) {
+                    \Laalaalaee\DatabaseTools\Models\DatabaseBackupSchedule::query()->where('database_id', $database->id)->delete();
                 }
             });
         }

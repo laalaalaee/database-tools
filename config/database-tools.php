@@ -10,4 +10,6 @@ return [
     'backup_timeout' => (int) env('DATABASE_TOOLS_BACKUP_TIMEOUT', 300),
     'restore_timeout' => (int) env('DATABASE_TOOLS_RESTORE_TIMEOUT', 300),
     'retention' => (int) env('DATABASE_TOOLS_RETENTION', 10),
+    'auto_backups' => (bool) env('DATABASE_TOOLS_AUTO_BACKUPS', true),
+    'auto_keep' => (int) env('DATABASE_TOOLS_AUTO_KEEP', 7),
 ];

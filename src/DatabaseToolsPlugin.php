@@ -18,11 +18,13 @@ use Filament\Contracts\Plugin;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Panel;
+use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Schema;
 use Laalaalaee\DatabaseTools\Exceptions\DatabaseToolsException;
 use Laalaalaee\DatabaseTools\Models\DatabaseBackup;
+use Laalaalaee\DatabaseTools\Models\DatabaseBackupSchedule;
 use Laalaalaee\DatabaseTools\Services\DatabaseBackupService;
 use Laalaalaee\DatabaseTools\Services\DatabaseSizeService;
 use Throwable;
@@ -81,6 +83,62 @@ class DatabaseToolsPlugin implements Plugin
                                     self::notifyFailure('Backup failed', $exception);
                                 }
                             }),
+                        Action::make('database_backup_schedule')
+                            ->grouped()
+                            ->label('Automatic Backups')
+                            ->icon(TablerIcon::CalendarRepeat)
+                            ->color('primary')
+                            ->authorize(fn (Database $database) => user()?->can(SubuserPermission::DatabaseUpdate, $database->server))
+                            ->modalHeading('Automatic Backups')
+                            ->modalDescription(fn (Database $database) => self::scheduleSummary($database))
+                            ->modalSubmitActionLabel('Save')
+                            ->modalWidth(Width::Large)
+                            ->fillForm(fn (Database $database) => [
+                                'frequency' => self::scheduleFor($database)?->frequency ?? 'off',
+                            ])
+                            ->schema([
+                                Select::make('frequency')
+                                    ->label('Back up this database')
+                                    ->options(DatabaseBackupSchedule::LABELS)
+                                    ->helperText(fn () => sprintf(
+                                        'Keeps the newest %d automatic backups. Manual backups are not affected.',
+                                        (int) config('database-tools.auto_keep', 7),
+                                    ))
+                                    ->selectablePlaceholder(false)
+                                    ->required(),
+                            ])
+                            ->action(function (array $data, Database $database) {
+                                if (self::notInstalled()) {
+                                    return;
+                                }
+
+                                $frequency = (string) $data['frequency'];
+                                if (!isset(DatabaseBackupSchedule::FREQUENCIES[$frequency])) {
+                                    DatabaseBackupSchedule::query()->where('database_id', $database->id)->delete();
+
+                                    Notification::make()
+                                        ->title('Automatic backups turned off')
+                                        ->success()
+                                        ->send();
+
+                                    return;
+                                }
+
+                                $schedule = DatabaseBackupSchedule::query()->firstOrNew(['database_id' => $database->id]);
+                                if ($schedule->frequency !== $frequency || !$schedule->next_run_at) {
+                                    // The first backup runs on the scheduler's next pass, then repeats from there.
+                                    $schedule->next_run_at = now();
+                                }
+                                $schedule->frequency = $frequency;
+                                $schedule->save();
+
+                                Notification::make()
+                                    ->title('Automatic backups on')
+                                    ->body(DatabaseBackupSchedule::LABELS[$frequency] . '. The first one runs within a few minutes.')
+                                    ->success()
+                                    ->send();
+                            })
+                            ->visible(fn () => self::autoBackupsAvailable()),
                         Action::make('database_backup_download')
                             ->grouped()
                             ->label('Download Backup')
@@ -238,6 +296,44 @@ class DatabaseToolsPlugin implements Plugin
             ->where('database_id', $database->id)
             ->where('status', 'completed')
             ->exists();
+    }
+
+    private static function autoBackupsAvailable(): bool
+    {
+        return config('database-tools.auto_backups', true)
+            && self::databaseBackupsTableExists()
+            && Schema::hasTable('database_backup_schedules');
+    }
+
+    private static function scheduleFor(Database $database): ?DatabaseBackupSchedule
+    {
+        return DatabaseBackupSchedule::query()->where('database_id', $database->id)->first();
+    }
+
+    private static function scheduleSummary(Database $database): string
+    {
+        $schedule = self::scheduleFor($database);
+        if (!$schedule) {
+            return 'Back up this database on a schedule.';
+        }
+
+        $timezone = user()?->timezone ?: config('app.timezone');
+        $format = fn ($time) => $time->copy()->timezone($timezone)->format('Y-m-d H:i');
+        $parts = [];
+
+        if ($schedule->last_run_at) {
+            $parts[] = 'Last backup: ' . $format($schedule->last_run_at) . ($schedule->last_status === 'failed' ? ' (failed)' : '');
+        }
+
+        if ($schedule->next_run_at) {
+            $parts[] = match (true) {
+                $schedule->next_run_at->isFuture() => 'Next: ' . $format($schedule->next_run_at),
+                $schedule->next_run_at->lt(now()->subMinutes(15)) => 'Next: waiting. The panel\'s task scheduler may not be running.',
+                default => 'Next: within a few minutes',
+            };
+        }
+
+        return implode(' · ', $parts);
     }
 
     private static function notInstalled(): bool

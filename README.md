@@ -10,7 +10,7 @@
   <img src="https://github.com/user-attachments/assets/34080af1-c1f3-4183-b05d-9f6a9d3204b1" alt="Database list with a size column and the backup menu" width="100%">
 </p>
 
-<p align="center"><b>Database sizes and one-click backups, right on the server's Databases page.</b></p>
+<p align="center"><b>Database sizes, one-click backups and automatic backups, right on the server's Databases page.</b></p>
 
 ---
 
@@ -18,8 +18,9 @@
 
 - 📊 **Size column**: every database shows how much space it uses, cached for 60 seconds so the page stays fast.
 - 💾 **One-click backups**: anyone with access to the server can create, download, restore and delete SQL backups, without phpMyAdmin or SSH.
-- 🧹 **Cleans up after itself**: the newest 10 backups per database are kept, older ones are removed automatically.
-- 🔐 **Follows subuser permissions**: create and download need `database.read`, restore needs `database.update`, delete needs `database.delete`.
+- ⏰ **Automatic backups**: every 6 hours, every day or every week, set per database. They run in the background, nobody has to keep the page open.
+- 🧹 **Cleans up after itself**: keeps the newest 10 manual and 7 automatic backups per database. Automatic ones never push out a manual one.
+- 🔐 **Follows subuser permissions**: create and download need `database.read`, restore and the automatic backup setting need `database.update`, delete needs `database.delete`.
 - 🛡️ **Safe by default**: the database password never shows up in the process list, restores only touch the database being restored, and error messages never show the database host's login details.
 - 🧩 **No panel files changed**: it adds to the existing Databases page, so panel updates don't break it.
 
@@ -59,6 +60,7 @@ That's it. Every server's Databases page now shows a **Size** column and a **⋮
   ```
 
 - The panel server must be able to reach your database hosts (it already does, to create databases).
+- For automatic backups: Pelican's task scheduler. It is part of Pelican's install guide (the `schedule:run` cron line) and built into the Docker image, so it is usually already running.
 
 > **Running the panel in Docker?** The official `ghcr.io/pelican/panel` image doesn't include the client tools. The size column still works, and backups show a clear "not available" message until the tools are installed in your image (`apk add mariadb-client`).
 
@@ -70,7 +72,9 @@ Everything works out of the box. To change something, add any of these to your p
 
 | Key | Default | What it does |
 |---|---|---|
-| `DATABASE_TOOLS_RETENTION` | `10` | Backups kept per database. `0` keeps all of them. |
+| `DATABASE_TOOLS_RETENTION` | `10` | Manual backups kept per database. `0` keeps all of them. |
+| `DATABASE_TOOLS_AUTO_KEEP` | `7` | Automatic backups kept per database. `0` keeps all of them. |
+| `DATABASE_TOOLS_AUTO_BACKUPS` | `true` | Set to `false` to turn automatic backups off for the whole panel and hide the setting. |
 | `DATABASE_TOOLS_DISK` | `local` | Storage disk for backup files. |
 | `DATABASE_TOOLS_PATH` | `database-backups` | Folder on that disk. |
 | `DATABASE_TOOLS_SIZE_CACHE` | `60` | Seconds the size column is cached. |
@@ -98,9 +102,21 @@ The real error is in `storage/logs/laravel-<date>.log` in your panel folder. It 
 </details>
 
 <details>
+<summary><b>Automatic backups don't run</b></summary>
+
+If the **Automatic Backups** window says *"The panel's task scheduler may not be running"*, the `schedule:run` cron line from Pelican's install guide is missing. Add it with `crontab -e` (as root):
+
+```
+* * * * * php /var/www/pelican/artisan schedule:run >> /dev/null 2>&1
+```
+
+If a backup failed, the window shows *(failed)* next to the last backup and the details are in the panel log.
+</details>
+
+<details>
 <summary><b>Big databases time out</b></summary>
 
-Raise `DATABASE_TOOLS_BACKUP_TIMEOUT` and `DATABASE_TOOLS_RESTORE_TIMEOUT` in `.env`. A web request still has to stay open for the whole backup, so keep very large databases on your own backup system.
+Raise `DATABASE_TOOLS_BACKUP_TIMEOUT` and `DATABASE_TOOLS_RESTORE_TIMEOUT` in `.env`. Manual backups and restores run while the page waits, so keep very large databases on automatic backups or your own backup system.
 </details>
 
 ---
